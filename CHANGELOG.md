@@ -4,6 +4,35 @@ Cambios relevantes de Href.Core. Versionado [SemVer](https://semver.org/lang/es/
 
 ## Próxima versión
 
+## 0.8.1 - 2026-12-15
+
+Corrige la CVE-2026-128145 de .NET, actualiza dependencias, pasa los tests a xUnit 4 sobre Microsoft.Testing.Platform y estabiliza los tests de índices de `audit_logs` (#137, #138, #139).
+
+### Seguridad
+
+- `Microsoft.Bcl.Cryptography` fijado en 10.0.16 (CVE-2026-128145, denegación de servicio en .NET, GHSA-jhxf-6qff-p2jg). Venía transitivo en 10.0.2 por `Microsoft.IdentityModel.*`, que todavía no lo actualiza, y con `-warnaserror` rompía el build (`NU1903`).
+- `Microsoft.AspNetCore.Authentication.JwtBearer`, `Microsoft.AspNetCore.OpenApi` y `Microsoft.AspNetCore.Mvc.Testing` 10.0.15 → 10.0.16, el parche del mismo boletín.
+
+### Dependencias
+
+- `Scalar.AspNetCore` 2.19.0 → 3.4.0 (major). `/scalar` sigue en la misma ruta y con las mismas opciones (`WithTitle`, `AddPreferredSecuritySchemes`).
+- `Npgsql` 10.0.3 → 10.0.4.
+- CI: `github/codeql-action` (`init` y `analyze`) v4.39.4 → v4.39.5.
+- Tests: `Microsoft.Extensions.TimeProvider.Testing` 10.11.0 → 10.11.1.
+- Tests: `xunit.v3` 3.2.2 → 4.0.4 (major; reemplaza el PR de Dependabot #136, que proponía 4.0.3). xUnit 4 corre solo sobre Microsoft.Testing.Platform v2, así que el repo pasa a la nueva experiencia de `dotnet test` del SDK de .NET 10 (`"test": { "runner": "Microsoft.Testing.Platform" }` en `global.json`).
+- Tests: se quitan `Microsoft.NET.Test.Sdk` y `xunit.runner.visualstudio` (VSTest ya no se usa) y se agrega `Microsoft.Testing.Extensions.HangDump` 2.5.3. El Test Explorer de Visual Studio usa el modo Microsoft.Testing.Platform (activo por defecto desde Visual Studio 2022 17.14.16).
+
+### CI
+
+- El paso de tests corre `dotnet test --solution Href.Core.sln` en modo Microsoft.Testing.Platform: TRX con `--report-xunit-trx` y hang dump a los 5 minutos sin actividad con `--hangdump --hangdump-timeout 5m` (antes `--logger trx` y `--blame-hang-timeout 5m`). Si falla, se siguen subiendo `TestResults/` y los dumps como artifact.
+- Los comandos de `README.md`, `CLAUDE.md` y el template de PR cambian a `dotnet test --solution Href.Core.sln`, y el filtro de unit tests sin Docker pasa a `-- --filter-not-trait Category=Integration`.
+
+### Corregido
+
+- Los tests de `EXPLAIN` sobre `audit_logs` (`CommonQueries_UseTheirIndex` y `DateAppKeyAndActorQueries_ReadRowsInIndexOrderWithoutSorting`) ya no dependen del orden de los tests.
+  - **Antes:** corrían `ANALYZE` sobre la tabla compartida con lo que hubieran dejado los otros tests, y consultaban valores fijos (`'corr-1'`, `'billing'`, `'user-1'`). Con la tabla vacía o casi vacía, o con filas que coincidían con esos valores, PostgreSQL recorría `ix_audit_logs_occurred_at_utc_id` en orden con un `Filter` en lugar de usar el índice de la consulta. Por eso los casos de `correlation_id` y de entidad fallaban en local.
+  - **Ahora:** dentro de la transacción que después se descarta, insertan 10.000 filas con valores distintos repartidas en unos 35 días, corren `ANALYZE` y consultan un valor único por ejecución. Siguen verificando que cada consulta use su índice y que las de fecha, aplicación y actor no ordenen en memoria.
+
 ## 0.8.0 - 2026-11-27
 
 Agrega el borrado de usuarios y de aplicaciones, y separa por aplicación las notificaciones y la auditoría (#129).
