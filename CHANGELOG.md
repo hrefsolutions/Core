@@ -4,6 +4,19 @@ Cambios relevantes de Href.Core. Versionado [SemVer](https://semver.org/lang/es/
 
 ## Próxima versión
 
+### Seguridad
+
+- `Microsoft.Bcl.Cryptography` fijado en 10.0.16 (CVE-2026-128145, denegación de servicio en .NET, GHSA-jhxf-6qff-p2jg). Venía transitivo en 10.0.2 por `Microsoft.IdentityModel.*`, que todavía no lo actualiza, y con `-warnaserror` rompía el build (`NU1903`).
+- `Microsoft.AspNetCore.Authentication.JwtBearer`, `Microsoft.AspNetCore.OpenApi` y `Microsoft.AspNetCore.Mvc.Testing` 10.0.15 → 10.0.16, el parche del mismo boletín.
+
+### Dependencias
+
+- `Scalar.AspNetCore` 2.19.0 → 3.4.0 (major). `/scalar` sigue en la misma ruta y con las mismas opciones (`WithTitle`, `AddPreferredSecuritySchemes`).
+- `Npgsql` 10.0.3 → 10.0.4.
+- Tests: `Microsoft.Extensions.TimeProvider.Testing` 10.11.0 → 10.11.1 y `xunit.runner.visualstudio` 3.1.5 → 4.0.1.
+- CI: `github/codeql-action` (`init` y `analyze`) v4.39.4 → v4.39.5.
+- Queda afuera `xunit.v3` 4.x: obliga a pasar `dotnet test` al runner Microsoft.Testing.Platform, que cambia el comando del CI.
+
 ## 0.8.0 - 2026-11-27
 
 Agrega el borrado de usuarios y de aplicaciones, y separa por aplicación las notificaciones y la auditoría (#129).
