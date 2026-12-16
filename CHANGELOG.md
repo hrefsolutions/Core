@@ -4,6 +4,10 @@ Cambios relevantes de Href.Core. Versionado [SemVer](https://semver.org/lang/es/
 
 ## Próxima versión
 
+## 0.8.1 - 2026-12-15
+
+Corrige la CVE-2026-128145 de .NET, actualiza dependencias, pasa los tests a xUnit 4 sobre Microsoft.Testing.Platform y estabiliza los tests de índices de `audit_logs` (#137, #138, #139).
+
 ### Seguridad
 
 - `Microsoft.Bcl.Cryptography` fijado en 10.0.16 (CVE-2026-128145, denegación de servicio en .NET, GHSA-jhxf-6qff-p2jg). Venía transitivo en 10.0.2 por `Microsoft.IdentityModel.*`, que todavía no lo actualiza, y con `-warnaserror` rompía el build (`NU1903`).
