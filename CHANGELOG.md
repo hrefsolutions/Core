@@ -17,6 +17,12 @@ Cambios relevantes de Href.Core. Versionado [SemVer](https://semver.org/lang/es/
 - CI: `github/codeql-action` (`init` y `analyze`) v4.39.4 → v4.39.5.
 - Queda afuera `xunit.v3` 4.x: obliga a pasar `dotnet test` al runner Microsoft.Testing.Platform, que cambia el comando del CI.
 
+### Corregido
+
+- Los tests de `EXPLAIN` sobre `audit_logs` (`CommonQueries_UseTheirIndex` y `DateAppKeyAndActorQueries_ReadRowsInIndexOrderWithoutSorting`) ya no dependen del orden de los tests.
+  - **Antes:** corrían `ANALYZE` sobre la tabla compartida con lo que hubieran dejado los otros tests, y consultaban valores fijos (`'corr-1'`, `'billing'`, `'user-1'`). Con la tabla vacía o casi vacía, o con filas que coincidían con esos valores, PostgreSQL recorría `ix_audit_logs_occurred_at_utc_id` en orden con un `Filter` en lugar de usar el índice de la consulta. Por eso los casos de `correlation_id` y de entidad fallaban en local.
+  - **Ahora:** dentro de la transacción que después se descarta, insertan 10.000 filas con valores distintos repartidas en unos 35 días, corren `ANALYZE` y consultan un valor único por ejecución. Siguen verificando que cada consulta use su índice y que las de fecha, aplicación y actor no ordenen en memoria.
+
 ## 0.8.0 - 2026-11-27
 
 Agrega el borrado de usuarios y de aplicaciones, y separa por aplicación las notificaciones y la auditoría (#129).

@@ -328,19 +328,19 @@ public sealed class AuditLogsEndpointIntegrationTests(PostgresFixture postgres)
             "ix_audit_logs_occurred_at_utc_id"
         },
         {
-            "SELECT id FROM audit_logs WHERE app_key = 'billing' AND occurred_at_utc >= now() - interval '1 day' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50",
+            "SELECT id FROM audit_logs WHERE app_key = '{value}' AND occurred_at_utc >= now() - interval '1 day' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50",
             "ix_audit_logs_app_key_occurred_at_utc_id"
         },
         {
-            "SELECT id FROM audit_logs WHERE actor_id = 'user-1' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50",
+            "SELECT id FROM audit_logs WHERE actor_id = '{value}' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50",
             "ix_audit_logs_actor_id_occurred_at_utc_id"
         },
         {
-            "SELECT id FROM audit_logs WHERE correlation_id = 'corr-1' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50",
+            "SELECT id FROM audit_logs WHERE correlation_id = '{value}' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50",
             "ix_audit_logs_correlation_id"
         },
         {
-            "SELECT id FROM audit_logs WHERE entity_type = 'User' AND entity_id = 'u-1' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50",
+            "SELECT id FROM audit_logs WHERE entity_type = '{value}' AND entity_id = '{value}' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50",
             "ix_audit_logs_entity"
         },
     };
@@ -349,64 +349,72 @@ public sealed class AuditLogsEndpointIntegrationTests(PostgresFixture postgres)
     [MemberData(nameof(IndexedQueries))]
     public async Task CommonQueries_UseTheirIndex(string sql, string expectedIndex)
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
-        await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await using (var disable = new NpgsqlCommand("ANALYZE audit_logs; SET LOCAL enable_seqscan = off", connection, transaction))
-        {
-            await disable.ExecuteNonQueryAsync(cancellationToken);
-        }
+        var plans = await ExplainWithRealisticStatisticsAsync("SET LOCAL enable_seqscan = off", sql);
 
-        await using var explain = new NpgsqlCommand($"EXPLAIN {sql}", connection, transaction);
-        var plan = new List<string>();
-        await using (var reader = await explain.ExecuteReaderAsync(cancellationToken))
-        {
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                plan.Add(reader.GetString(0));
-            }
-        }
-
-        await transaction.RollbackAsync(cancellationToken);
-        Assert.Contains(plan, line => line.Contains(expectedIndex, StringComparison.Ordinal));
+        Assert.Contains(plans[0], line => line.Contains(expectedIndex, StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task DateAppKeyAndActorQueries_ReadRowsInIndexOrderWithoutSorting()
     {
+        (string Sql, string ExpectedIndex)[] queries =
+        [
+            ("SELECT id FROM audit_logs ORDER BY occurred_at_utc DESC, id DESC LIMIT 50", "ix_audit_logs_occurred_at_utc_id"),
+            ("SELECT id FROM audit_logs WHERE app_key = '{value}' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50", "ix_audit_logs_app_key_occurred_at_utc_id"),
+            ("SELECT id FROM audit_logs WHERE actor_id = '{value}' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50", "ix_audit_logs_actor_id_occurred_at_utc_id"),
+            ("SELECT id FROM audit_logs WHERE actor_type = 'User' AND actor_id = '{value}' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50", "ix_audit_logs_actor_id_occurred_at_utc_id"),
+        ];
+
+        var plans = await ExplainWithRealisticStatisticsAsync(
+            "SET LOCAL enable_seqscan = off; SET LOCAL enable_sort = off",
+            queries.Select(query => query.Sql).ToArray());
+
+        for (var i = 0; i < queries.Length; i++)
+        {
+            Assert.DoesNotContain(plans[i], line => line.Contains("Sort", StringComparison.Ordinal));
+            Assert.Contains(plans[i], line => line.Contains($"Scan using {queries[i].ExpectedIndex} ", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// Explains each query against <c>audit_logs</c> with planner statistics that do not depend on what other tests left in the shared table.
+    /// Inside a transaction that is rolled back, it inserts 10,000 rows with distinct actors, apps, entities and correlation ids spread over about 35 days, runs <c>ANALYZE</c>, applies <paramref name="plannerSettings"/> and explains each query with <c>{value}</c> replaced by a value that no row has.
+    /// Without this, a nearly empty table or rows that match the query's literal make an ordered scan with a <c>Filter</c> look as cheap as the index, so the chosen plan depends on test order.
+    /// </summary>
+    private async Task<List<string>[]> ExplainWithRealisticStatisticsAsync(string plannerSettings, params string[] queries)
+    {
+        const string seedRows = """
+            INSERT INTO audit_logs (id, occurred_at_utc, action, actor_type, actor_id, app_key, entity_type, entity_id, correlation_id)
+            SELECT gen_random_uuid(), now() - g * interval '5 minutes', 'PLAN_PROBE', 'User',
+                   'probe-actor-' || (g % 500), 'probe-app-' || (g % 50), 'ProbeEntity', 'probe-entity-' || g, 'probe-corr-' || g
+            FROM generate_series(1, 10000) AS g;
+            ANALYZE audit_logs;
+            """;
+
         var cancellationToken = TestContext.Current.CancellationToken;
+        var value = Unique("plan");
         await using var connection = new NpgsqlConnection(postgres.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await using (var disable = new NpgsqlCommand("ANALYZE audit_logs; SET LOCAL enable_seqscan = off; SET LOCAL enable_sort = off", connection, transaction))
+        await using (var setup = new NpgsqlCommand($"{seedRows} {plannerSettings}", connection, transaction))
         {
-            await disable.ExecuteNonQueryAsync(cancellationToken);
+            await setup.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        foreach (var (sql, expectedIndex) in new[]
+        var plans = new List<string>[queries.Length];
+        for (var i = 0; i < queries.Length; i++)
         {
-            ("SELECT id FROM audit_logs ORDER BY occurred_at_utc DESC, id DESC LIMIT 50", "ix_audit_logs_occurred_at_utc_id"),
-            ("SELECT id FROM audit_logs WHERE app_key = 'billing' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50", "ix_audit_logs_app_key_occurred_at_utc_id"),
-            ("SELECT id FROM audit_logs WHERE actor_id = 'user-1' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50", "ix_audit_logs_actor_id_occurred_at_utc_id"),
-            ("SELECT id FROM audit_logs WHERE actor_type = 'User' AND actor_id = 'user-1' ORDER BY occurred_at_utc DESC, id DESC LIMIT 50", "ix_audit_logs_actor_id_occurred_at_utc_id"),
-        })
-        {
-            await using var explain = new NpgsqlCommand($"EXPLAIN {sql}", connection, transaction);
-            var plan = new List<string>();
-            await using (var reader = await explain.ExecuteReaderAsync(cancellationToken))
+            await using var explain = new NpgsqlCommand($"EXPLAIN {queries[i].Replace("{value}", value, StringComparison.Ordinal)}", connection, transaction);
+            plans[i] = [];
+            await using var reader = await explain.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
             {
-                while (await reader.ReadAsync(cancellationToken))
-                {
-                    plan.Add(reader.GetString(0));
-                }
+                plans[i].Add(reader.GetString(0));
             }
-
-            Assert.DoesNotContain(plan, line => line.Contains("Sort", StringComparison.Ordinal));
-            Assert.Contains(plan, line => line.Contains($"Scan using {expectedIndex} ", StringComparison.Ordinal));
         }
 
         await transaction.RollbackAsync(cancellationToken);
+        return plans;
     }
 
     private static AuditLog Row(
