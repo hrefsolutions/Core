@@ -109,7 +109,7 @@ gh pr create --base develop --title "feat(api): add customer endpoint" --body-fi
     - `dotnet restore`;
     - **paquetes con vulnerabilidades conocidas** (`dotnet list package --vulnerable --include-transitive`): bloquea hacia `main`, y en `develop` solo avisa;
     - `dotnet build -warnaserror` (equivale al typecheck);
-    - `dotnet test --blame-hang-timeout 5m` con resultados TRX. Si falla, se suben `TestResults/` y los dumps como artifact.
+    - `dotnet test` en modo Microsoft.Testing.Platform (`global.json`), con el TRX de xUnit (`--report-xunit-trx`) y hang dump a los 5 minutos sin actividad (`--hangdump --hangdump-timeout 5m`, paquete `Microsoft.Testing.Extensions.HangDump`). Si falla, se suben `TestResults/` y los dumps como artifact.
   - `docker`: `docker build` de la imagen que construye Railway y **escaneo con Trivy** (HIGH/CRITICAL con fix disponible): bloquea hacia `main`, y en `develop` solo avisa.
 - CodeQL (`.github/workflows/codeql.yml`): análisis `security-extended` de C# en cada PR, en cada push a `main` y `develop`, y todos los lunes. Los resultados quedan en la pestaña Security del repo.
 - Protección de ramas (configuración del repo, aplicada el 2026-11-23, ver `docs/branch-protection.md`):
@@ -120,7 +120,7 @@ gh pr create --base develop --title "feat(api): add customer endpoint" --body-fi
 - Claude no corre build, test ni lint en local: indica qué comando correr y el usuario le pasa el resultado.
 - Tests de integración (`tests/Href.Core.Tests/Integration/`):
   - Usan Testcontainers (`postgres:16-alpine` en `PostgresFixture`) y `ApiFactory` (`WebApplicationFactory<Program>`).
-  - Marcados con `[Trait("Category", "Integration")]` (para correr solo unit tests sin Docker: `dotnet test Href.Core.sln --filter Category!=Integration`).
+  - Marcados con `[Trait("Category", "Integration")]` (para correr solo unit tests sin Docker: `dotnet test --solution Href.Core.sln -- --filter-not-trait Category=Integration`).
   - Aislamiento: cada test trabaja con sus propios datos únicos (IDs, claves o emails generados por test) en lugar de truncar tablas.
 
   ```bash
@@ -128,7 +128,7 @@ gh pr create --base develop --title "feat(api): add customer endpoint" --body-fi
   ```
 
   ```bash
-  dotnet test Href.Core.sln -c Release
+  dotnet test --solution Href.Core.sln -c Release
   ```
 
 ## Ciclo de verificación al implementar (feedback loop)

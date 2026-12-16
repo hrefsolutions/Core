@@ -81,13 +81,13 @@ dotnet build Href.Core.sln
 Integration tests start a real PostgreSQL 16 container with Testcontainers, so Docker Desktop must be running:
 
 ```bash
-dotnet test Href.Core.sln
+dotnet test --solution Href.Core.sln
 ```
 
 To run only unit tests (without Docker):
 
 ```bash
-dotnet test Href.Core.sln --filter Category!=Integration
+dotnet test --solution Href.Core.sln -- --filter-not-trait Category=Integration
 ```
 
 ## Run the container

@@ -13,9 +13,15 @@ Cambios relevantes de Href.Core. Versionado [SemVer](https://semver.org/lang/es/
 
 - `Scalar.AspNetCore` 2.19.0 → 3.4.0 (major). `/scalar` sigue en la misma ruta y con las mismas opciones (`WithTitle`, `AddPreferredSecuritySchemes`).
 - `Npgsql` 10.0.3 → 10.0.4.
-- Tests: `Microsoft.Extensions.TimeProvider.Testing` 10.11.0 → 10.11.1 y `xunit.runner.visualstudio` 3.1.5 → 4.0.1.
 - CI: `github/codeql-action` (`init` y `analyze`) v4.39.4 → v4.39.5.
-- Queda afuera `xunit.v3` 4.x: obliga a pasar `dotnet test` al runner Microsoft.Testing.Platform, que cambia el comando del CI.
+- Tests: `Microsoft.Extensions.TimeProvider.Testing` 10.11.0 → 10.11.1.
+- Tests: `xunit.v3` 3.2.2 → 4.0.4 (major; reemplaza el PR de Dependabot #136, que proponía 4.0.3). xUnit 4 corre solo sobre Microsoft.Testing.Platform v2, así que el repo pasa a la nueva experiencia de `dotnet test` del SDK de .NET 10 (`"test": { "runner": "Microsoft.Testing.Platform" }` en `global.json`).
+- Tests: se quitan `Microsoft.NET.Test.Sdk` y `xunit.runner.visualstudio` (VSTest ya no se usa) y se agrega `Microsoft.Testing.Extensions.HangDump` 2.5.3. El Test Explorer de Visual Studio usa el modo Microsoft.Testing.Platform (activo por defecto desde Visual Studio 2022 17.14.16).
+
+### CI
+
+- El paso de tests corre `dotnet test --solution Href.Core.sln` en modo Microsoft.Testing.Platform: TRX con `--report-xunit-trx` y hang dump a los 5 minutos sin actividad con `--hangdump --hangdump-timeout 5m` (antes `--logger trx` y `--blame-hang-timeout 5m`). Si falla, se siguen subiendo `TestResults/` y los dumps como artifact.
+- Los comandos de `README.md`, `CLAUDE.md` y el template de PR cambian a `dotnet test --solution Href.Core.sln`, y el filtro de unit tests sin Docker pasa a `-- --filter-not-trait Category=Integration`.
 
 ### Corregido
 
