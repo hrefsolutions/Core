@@ -28,7 +28,7 @@ Closes #
 ## Verification
 
 - [ ] `dotnet build Href.Core.sln -c Release` succeeds without errors.
-- [ ] `dotnet test Href.Core.sln -c Release` passes. New or modified tests:
+- [ ] `dotnet test --solution Href.Core.sln -c Release` passes. New or modified tests:
 - [ ] Manual check against the API (curl / HTTP client), if applicable.
 
 To test:

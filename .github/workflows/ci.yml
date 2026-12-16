@@ -154,10 +154,11 @@ jobs:
 
       - name: Test
         run: >
-          dotnet test Href.Core.sln --no-build -c Release
-          --blame-hang-timeout 5m
-          --logger "trx;LogFilePrefix=results"
+          dotnet test --solution Href.Core.sln --no-build -c Release
           --results-directory TestResults
+          --
+          --report-xunit-trx
+          --hangdump --hangdump-timeout 5m
 
       - name: Upload test results and hang dumps
         if: failure()
